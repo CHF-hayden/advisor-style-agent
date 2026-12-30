@@ -1,0 +1,18 @@
+# Local academic memory: never commit real profiles, revisions, or source data.
+/profiles/*
+!/profiles/.gitkeep
+/revision_memory/*
+!/revision_memory/.gitkeep
+/data/*
+!/data/.gitkeep
+/.local-memory/
+# Local credentials and tooling.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.streamlit/secrets.toml

@@ -18,6 +18,22 @@ geology, chemistry, medicine, engineering, and other specialist knowledge should
 be layered through local Codex Skills or user-provided context, not hardcoded in
 this repository.
 
+## Update: reviewed, reusable memories
+
+- English and Chinese keyword retrieval now supports mixed-language drafts.
+- The rewrite workflow automatically retrieves relevant style guidance and
+  separately labels unverified older revision records.
+- A revision pair is previewed first. Saving requires explicit confirmation;
+  only user-reviewed reusable rules are treated as confirmed.
+- Paste reviewed style-rule JSON into **Apply Reviewed Style Rules** to append
+  confirmed observations to a profile without overwriting its existing rules.
+- The example profile is a read-only template; working profiles, revision
+  memory, Zotero source records and data are ignored by Git.
+
+This still prepares prompts locally rather than calling an LLM automatically.
+Review model outputs before storing observations; style memory cannot establish
+scientific facts or replace verification of the original references.
+
 ## What This Framework Does
 
 | Memory Layer | Stored In | Purpose |
@@ -62,11 +78,12 @@ flowchart TB
 ### 1. Build Supervisor Profile
 
 Import Zotero metadata, abstracts, notes, BibTeX, or pasted supervisor-authored
-text. The framework extracts style observations and updates `profiles/*.json`.
+text. The framework prepares an analysis prompt. Review the results, then apply confirmed style observations to the local profile.
 
 ### 2. Learn From Revisions
 
 Compare an original draft with a revised version or supervisor-edited version.
+Confirm the useful revision and supply reviewed rules before saving.
 The framework stores reusable revision patterns in
 `revision_memory/{supervisor_id}_revision_memory.json`.
 
@@ -85,7 +102,7 @@ original_text + revised_text + supervisor_id + notes
 ### 3. Retrieve Supervisor Memory
 
 Retrieve relevant supervisor memory before revision. The framework uses
-keyword overlap, simple scoring, and recency preference only. It does not use
+English words and Chinese character pairs, simple scoring, and recency preference only. It does not use
 embeddings, vector databases, or external APIs.
 
 ### 4. Rewrite Academic Drafts
@@ -119,11 +136,12 @@ advisor-style-agent/
 |   |-- style_analyzer.py
 |   |-- zotero_metadata_ingestor.py
 |   `-- zotero_input.py
-|-- profiles/
-|   `-- example_supervisor_profile.json
+|-- profiles/ (local, ignored)
+|   `-- .gitkeep
 |-- revision_memory/
 |   `-- .gitkeep
 |-- templates/
+|   |-- example_supervisor_profile.json
 |   |-- supervisor_profile_template.json
 |   `-- workflow_memory_template.json
 |-- prompts/
@@ -154,6 +172,50 @@ Run the app:
 ```bash
 streamlit run app.py
 ```
+
+## Private local memory and migration
+
+By default, runtime memory is stored under the checkout's `profiles/` and
+`revision_memory/` directories. They are ignored by Git, including
+`example_supervisor_profile.json` if the user saves a working copy.
+
+For stronger isolation, set `ADVISORSTYLE_MEMORY_DIR` to a directory outside
+the checkout before launching the app. The app uses that directory's
+`profiles/` and `revision_memory/` subdirectories. For example:
+
+```bash
+export ADVISORSTYLE_MEMORY_DIR="$HOME/advisor-private-memory"
+streamlit run app.py
+```
+
+PowerShell:
+
+```powershell
+$env:ADVISORSTYLE_MEMORY_DIR = "$HOME\advisor-private-memory"
+streamlit run app.py
+```
+
+Before updating an existing checkout, preserve any locally edited
+`profiles/example_supervisor_profile.json` and other personal records outside
+Git. The bundled example has moved to `templates/`; restore your personal
+copy to the chosen private memory directory after updating. The application
+does not automatically migrate, delete or upload existing personal memory.
+Older revision records without explicit approval remain readable as tentative
+notes, not confirmed rules.
+
+Git ignore rules prevent accidental adds, but do not remove existing tracked
+files or history. Check `git status` and `git ls-files profiles revision_memory data`
+before pushing. Never force-add real drafts, advisor notes or credentials.
+
+## Tests
+
+```bash
+python -B -m unittest discover -s tests -v
+# Optional: after installing Streamlit
+python -B tests/smoke_streamlit.py
+```
+
+Tests use synthetic examples and temporary directories, not real research data.
 
 ## Zotero + Codex Skills
 
@@ -189,7 +251,7 @@ Local Codex Skills can add domain knowledge without changing the public repo:
 
 ```text
 Use this repository as a general academic memory framework. Read
-profiles/example_supervisor_profile.json and prepare a profile-aware rewrite
+templates/example_supervisor_profile.json and prepare a profile-aware rewrite
 prompt for my draft without inventing citations or data.
 ```
 
@@ -257,6 +319,14 @@ templates/workflow_memory_template.json
 ```
 
 公开 GitHub 仓库保持轻量、通用、跨学科。地质、生物、化学、医学、工程等专业知识应通过本地 Codex Skills 或用户提供的上下文叠加，不写死在公开仓库里。
+
+## 本次更新
+
+- 中英文混合记忆检索；润色时自动调用相关导师规则。
+- 修改对比先预览，只有明确确认的修改及人工审核过的规则才写入正式记忆；历史记录单独标注待核实。
+- 提供审核后的风格规则JSON合并入口，不覆盖此前记录。
+- 私人画像、修改稿、文献输入和密钥均不应提交公开仓库。建议将 `ADVISORSTYLE_MEMORY_DIR` 指向仓库外的私人目录。
+- 更新旧版前，先保存个人修改过的示范画像及其他私人记录；新版示范模板位于 `templates/`，不会自动迁移或删除个人数据。
 
 ## 中文架构
 

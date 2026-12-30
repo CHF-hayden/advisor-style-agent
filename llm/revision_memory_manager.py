@@ -6,11 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from llm.profile_manager import PROJECT_ROOT, slugify_profile_id
+from llm.profile_manager import REVISION_MEMORY_DIR, slugify_profile_id
 from llm.prompt_loader import load_prompt_template, render_template
 
-
-REVISION_MEMORY_DIR = PROJECT_ROOT / "revision_memory"
 
 
 def revision_memory_path(supervisor_id: str) -> Path:
@@ -23,6 +21,8 @@ def build_revision_memory_record(
     revised_text: str,
     supervisor_id: str,
     notes: str = "",
+    approved: bool = False,
+    approved_rules: list[str] | None = None,
 ) -> dict[str, Any]:
     """Create a structured, discipline-independent revision memory record."""
     original = original_text.strip()
@@ -37,11 +37,10 @@ def build_revision_memory_record(
         "original_text": original,
         "revised_text": revised,
         "observed_changes": observed_changes,
-        "reusable_revision_patterns": [
-            "Compare the original and revised text before turning any change into a stable rule.",
-            "Prefer reusable writing-process patterns over domain-specific claims.",
-            "Keep changes that improve clarity, logical flow, tone, or evidence boundaries.",
-        ],
+        "approved": approved,
+        "reusable_revision_patterns": list(dict.fromkeys(
+            rule.strip() for rule in (approved_rules or []) if rule.strip()
+        )) if approved else [],
         "style_preferences": [
             "Preserve the author's intended meaning while improving academic clarity.",
             "Use cautious, evidence-aware academic phrasing.",
@@ -75,7 +74,9 @@ def build_revision_learning_prompt(record: dict[str, Any]) -> str:
 
 
 def append_revision_memory(record: dict[str, Any]) -> Path:
-    """Append a revision memory record to the supervisor's JSON memory file."""
+    """Append an explicitly approved revision memory record."""
+    if record.get("approved") is not True:
+        raise ValueError("Saving revision memory requires explicit approval.")
     REVISION_MEMORY_DIR.mkdir(parents=True, exist_ok=True)
     path = revision_memory_path(record["supervisor_id"])
     records: list[dict[str, Any]] = []
@@ -91,7 +92,9 @@ def learn_from_revision_pair(
     revised_text: str,
     supervisor_id: str,
     notes: str = "",
-    save: bool = True,
+    save: bool = False,
+    approved: bool = False,
+    approved_rules: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build a structured revision memory record and optionally save it."""
     record = build_revision_memory_record(
@@ -99,8 +102,12 @@ def learn_from_revision_pair(
         revised_text=revised_text,
         supervisor_id=supervisor_id,
         notes=notes,
+        approved=approved,
+        approved_rules=approved_rules,
     )
     prompt = build_revision_learning_prompt(record)
+    if save and not approved:
+        raise ValueError("Saving revision memory requires explicit approval.")
     path = append_revision_memory(record) if save else revision_memory_path(supervisor_id)
     return {"record": record, "prompt": prompt, "path": path}
 

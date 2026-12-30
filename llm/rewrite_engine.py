@@ -34,6 +34,7 @@ def build_rewrite_with_profile_result(
     draft: str,
     supervisor_profile: dict[str, Any],
     rewrite_goal: str = "Improve clarity and academic tone",
+    revision_context: str = "",
 ) -> dict:
     """Create a profile-aware rewrite prompt without calling an external LLM."""
     template = load_prompt_template("draft_rewriter_with_profile.md")
@@ -41,6 +42,7 @@ def build_rewrite_with_profile_result(
         template,
         draft=draft,
         supervisor_profile=json.dumps(supervisor_profile, indent=2, ensure_ascii=False),
+        revision_context=revision_context or "No additional retrieved memory supplied.",
         rewrite_goal=rewrite_goal,
     )
 
