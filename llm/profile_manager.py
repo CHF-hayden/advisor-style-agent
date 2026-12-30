@@ -113,11 +113,7 @@ def build_profile_update(
     }
     profile.setdefault("zotero_sources", []).append(source_summary)
 
-    _append_unique(profile, "writing_style_features", f"New {source_type.lower()} input added for style analysis.")
-    _append_unique(profile, "structure_preferences", "Use the profile-builder prompt to extract durable section and paragraph preferences.")
-    _append_unique(profile, "tone", "Keep claims cautious, evidence-based, and appropriate for the target discipline.")
-    _append_unique(profile, "workflow_memory", "Keep domain knowledge in local Codex Skills instead of hardcoding it into the public framework.")
-
+    # Recording an input provides no evidence of a specific style preference.
     builder_template = load_prompt_template("profile_builder.md")
     updater_template = load_prompt_template("profile_updater.md")
 

@@ -51,10 +51,10 @@ class MemoryTests(unittest.TestCase):
         revisions.learn_from_revision_pair("原稿", "修改稿", "demo", save=True, approved=True,
                                           approved_rules=["谨慎表述证据与解释的联系。"])
         path = revisions.revision_memory_path("demo")
-        records = json.loads(path.read_text())
+        records = json.loads(path.read_text(encoding="utf-8"))
         records.append({"learned_revision_patterns": ["早期未经核实的证据表述"]})
         records.append({"approved": False, "reusable_revision_patterns": ["未批准的证据表述"]})
-        path.write_text(json.dumps(records, ensure_ascii=False))
+        path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
         zotero.ingest_zotero_metadata("demo", "Title: 证据与解释\nYear: 2020\nAbstract: 证据来源。")
         found = retrieval.retrieve_supervisor_memory("demo", "证据与解释", limit=1)
         self.assertEqual(found["relevant_style_preferences"], ["加强证据与解释之间的逻辑联系。"])
@@ -103,8 +103,24 @@ class MemoryTests(unittest.TestCase):
     def test_preview_does_not_mutate_existing_profile(self):
         profile = profiles.create_empty_profile("demo")
         before = json.dumps(profile, sort_keys=True)
-        profiles.build_profile_update("demo", "general", "Abstracts", "Synthetic abstract", profile)
+        result = profiles.build_profile_update("demo", "general", "Abstracts", "Synthetic abstract", profile)
         self.assertEqual(before, json.dumps(profile, sort_keys=True))
+        for field in profiles.CONFIRMED_STYLE_FIELDS:
+            self.assertEqual(result["profile"][field], profile[field])
+
+    def test_audit_notes_stay_out_of_rewrite_prompt(self):
+        profile = profiles.merge_confirmed_style_rules(
+            "demo", '{"tone":["State the limitation."]}', "PRIVATE_REVIEW_NOTE"
+        )
+        prompt = build_rewrite_with_profile_result("Mock draft", profile)["prompt"]
+        self.assertIn("State the limitation.", prompt)
+        self.assertNotIn("PRIVATE_REVIEW_NOTE", prompt)
+        self.assertTrue(profile["confirmed_style_updates"])
+
+    def test_approving_a_pair_alone_does_not_infer_preferences(self):
+        record = revisions.build_revision_memory_record("One.", "Two.", "demo", approved=True)
+        for field in ("style_preferences", "avoid_patterns", "reusable_revision_patterns"):
+            self.assertEqual(record[field], [])
 
 
 if __name__ == "__main__":

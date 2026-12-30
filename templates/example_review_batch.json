@@ -1,0 +1,22 @@
+{
+  "profile_id": "example_supervisor",
+  "sources": [
+    {
+      "id": "mock-edit-01",
+      "citation": "Fictional editing exercise, paragraph 2",
+      "attribution": "Synthetic example. No real author or study."
+    }
+  ],
+  "candidates": [
+    {
+      "id": "demo-01",
+      "source_id": "mock-edit-01",
+      "field": "structure_preferences",
+      "scope": "English methods, paired comparisons",
+      "rule": "Name the two groups before using 'both'.",
+      "evidence": "Before: Both were scored twice. After: The short and long responses were each scored twice.",
+      "rationale": "Naming the groups resolves an ambiguous reference. One edit gives little evidence of a general preference.",
+      "confidence": "low"
+    }
+  ]
+}

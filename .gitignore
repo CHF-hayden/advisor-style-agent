@@ -6,6 +6,9 @@
 /data/*
 !/data/.gitkeep
 /.local-memory/
+/private-memory/
+/source-materials/
+/review_batches/
 # Local credentials and tooling.
 .env
 .env.*

@@ -11,6 +11,10 @@ def widget(collection, label):
     return next(w for w in collection if w.label == label)
 
 
+def rewrite_prompt(app):
+    return next(x.value for x in app.code if "User draft:" in x.value)
+
+
 def main():
     with TemporaryDirectory() as private_root:
         os.environ["ADVISORSTYLE_MEMORY_DIR"] = private_root
@@ -18,6 +22,15 @@ def main():
         sys.path.insert(0, str(root))
         at = AppTest.from_file(str(root / "app.py"), default_timeout=15).run()
         assert not at.exception, at.exception
+        assert widget(at.selectbox, "Candidate ID").value == "demo-01"
+        assert not list(Path(private_root).glob("profiles/*.json"))
+        widget(at.text_area, "Your academic draft").set_value("Both were counted.")
+        widget(at.button, "Prepare Profile-aware Rewrite").click().run()
+        assert not at.exception, at.exception
+        assert "Name the two groups" not in rewrite_prompt(at)
+        widget(at.button, "Confirm demo-01 for example_supervisor").click().run()
+        assert not at.exception, at.exception
+        assert list(Path(private_root).glob("profiles/*.json"))
         widget(at.text_area, "Original text before revision").set_value("An observation.")
         widget(at.text_area, "Revised text after supervisor/Codex revision").set_value(
             "A carefully qualified observation."
@@ -43,9 +56,13 @@ def main():
         widget(at.text_area, "Your academic draft").set_value("Observation.")
         widget(at.button, "Prepare Profile-aware Rewrite").click().run()
         assert not at.exception, at.exception
-        assert any("Qualify the observation." in str(x.value) for x in at.code)
-        assert any("Maintain clear wording." in str(x.value) for x in at.code)
-        print("Streamlit preview, approved save, confirmed rule merge, and retrieval passed.")
+        prompt = rewrite_prompt(at)
+        assert "Qualify the observation." in prompt
+        assert "Maintain clear wording." in prompt
+        assert "Name the two groups" in prompt
+        assert "mock-edit-01" not in prompt
+        assert any("mock-edit-01" in x.value for x in at.code if "confirmed_style_updates" in x.value)
+        print("Streamlit review, preview, approved save, rule merge and retrieval passed.")
 
 
 if __name__ == "__main__":

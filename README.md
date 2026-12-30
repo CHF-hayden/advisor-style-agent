@@ -1,43 +1,40 @@
 # AdvisorStyle Agent
 
-> A persistent academic writing memory framework for supervisor-style writing,
-> revision learning, and Zotero-assisted workflows.
+Turn feedback on one draft into writing guidance for the next. AdvisorStyle
+keeps a local record of edits, lets you review each proposed rule, and uses
+approved guidance to prepare revision prompts in English or Chinese.
 
 ![Streamlit](https://img.shields.io/badge/UI-Streamlit-ff4b4b)
-![Zotero Ready](https://img.shields.io/badge/Zotero-ready-2563eb)
+![Zotero metadata](https://img.shields.io/badge/Zotero-pasted%20metadata-2563eb)
 ![Codex Skills](https://img.shields.io/badge/Codex-skills-7c3aed)
 ![Domain Agnostic](https://img.shields.io/badge/framework-domain%20agnostic-16a34a)
 
-AdvisorStyle Agent is **not a chatbot**. It is a lightweight, reusable academic
-writing memory framework. The project stores persistent writing memory in local
-files, then uses that memory to prepare supervisor-style academic revision
-prompts.
+[Quick start](#quick-start) · [Review batches](#review-batches) · [Tests](#tests) · [中文说明](#中文说明)
 
-The public GitHub repository is intentionally discipline-independent. Biology,
-geology, chemistry, medicine, engineering, and other specialist knowledge should
-be layered through local Codex Skills or user-provided context, not hardcoded in
-this repository.
+## Try a fictional edit
 
-## Update: reviewed, reusable memories
+| Step | Example |
+|---|---|
+| Original | Both were scored twice. |
+| Edited | The short and long responses were each scored twice. |
+| Candidate rule | Name the two groups before using “both”. |
+| Scope | English methods sections comparing two groups |
+| Confidence | Low. A single edit resolved an ambiguity. |
 
-- English and Chinese keyword retrieval now supports mixed-language drafts.
-- The rewrite workflow automatically retrieves relevant style guidance and
-  separately labels unverified older revision records.
-- A revision pair is previewed first. Saving requires explicit confirmation;
-  only user-reviewed reusable rules are treated as confirmed.
-- Paste reviewed style-rule JSON into **Apply Reviewed Style Rules** to append
-  confirmed observations to a profile without overwriting its existing rules.
-- The example profile is a read-only template; working profiles, revision
-  memory, Zotero source records and data are ignored by Git.
+Run the app and open **Build Supervisor Profile → Review candidate rules**.
+The default example shows the [source and reasoning](templates/example_review_batch.json).
+Try **Rewrite Academic Draft** before and after confirming the rule. Only the
+second prompt should include the new guidance. The bundled example stays unchanged.
 
-This still prepares prompts locally rather than calling an LLM automatically.
-Review model outputs before storing observations; style memory cannot establish
-scientific facts or replace verification of the original references.
+The app runs locally without an API key. It prepares prompts for review and
+accepts pasted Zotero metadata. It does not call a model, sync a library or
+verify scientific claims. Check prompts for private material before sharing them.
 
 ## What This Framework Does
 
 | Memory Layer | Stored In | Purpose |
 |---|---|---|
+| Pending review | `review_batches/<profile_id>/*.json` | Source index and candidate rules kept separate from active guidance |
 | Style memory | `profiles/*.json` | Supervisor writing style, tone, structure, and expressions |
 | Revision memory | `revision_memory/*.json` | Patterns learned from original/revised draft pairs |
 | Workflow memory | `templates/` | Reusable Zotero + Codex writing workflows |
@@ -113,9 +110,9 @@ does not invent sources or data.
 
 ### 5. Update Long-term Memory
 
-Each new literature batch or revision pair updates local memory files. The
-model does not become smarter by itself; the project becomes more useful because
-the memory files become richer and better organized.
+Review each observation before adding it to a profile. Confirmed rules are
+appended without replacing previous entries. The app stores the source and
+candidate IDs in the local review history.
 
 ## Project Structure
 
@@ -132,6 +129,8 @@ advisor-style-agent/
 |   |-- memory_retriever.py
 |   |-- profile_manager.py
 |   |-- prompt_loader.py
+|   |-- review_batches.py
+|   |-- revision_memory_manager.py
 |   |-- rewrite_engine.py
 |   |-- style_analyzer.py
 |   |-- zotero_metadata_ingestor.py
@@ -141,6 +140,7 @@ advisor-style-agent/
 |-- revision_memory/
 |   `-- .gitkeep
 |-- templates/
+|   |-- example_review_batch.json
 |   |-- example_supervisor_profile.json
 |   |-- supervisor_profile_template.json
 |   `-- workflow_memory_template.json
@@ -164,14 +164,36 @@ advisor-style-agent/
 Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Run the app:
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
+
+## Review batches
+
+1. Set the [private memory directory](#private-local-memory-and-migration).
+   Give each working profile a distinct ID, such as `demo_lab`.
+2. Use the [fictional JSON](templates/example_review_batch.json) as a guide.
+   Put your own UTF-8 file under `review_batches/demo_lab/001.json` in the
+   private directory. Set `profile_id` to `demo_lab`. Each candidate points
+   to a source in the same file. Describe who made an edit, or mark it unknown.
+   Record the passage location, evidence, possible rationale, confidence, and
+   the language and section where the rule applies.
+3. Enter that profile ID in **Build Supervisor Profile**. Inspect the evidence
+   and confirm only the rules you want to reuse. Saving a source or a revision
+   pair alone adds no inferred style preferences. The original batch stays intact.
+4. Add later material as `002.json`, `003.json`, and so on. Use stable source
+   IDs, for example a DOI for a paper and a distinct version ID for a marked-up
+   draft. The first file in filename order wins for each source ID, ignoring
+   case and surrounding spaces. Give candidates unique IDs across batches.
+
+Keyword retrieval supports English and Chinese, including mixed drafts.
+Unreviewed batches stay out of rewrite prompts. Older revision records without
+approval metadata appear separately as unverified notes.
 
 ## Private local memory and migration
 
@@ -204,7 +226,7 @@ Older revision records without explicit approval remain readable as tentative
 notes, not confirmed rules.
 
 Git ignore rules prevent accidental adds, but do not remove existing tracked
-files or history. Check `git status` and `git ls-files profiles revision_memory data`
+files or history. Check `git status` and `git ls-files profiles revision_memory data review_batches`
 before pushing. Never force-add real drafts, advisor notes or credentials.
 
 ## Tests
@@ -310,7 +332,15 @@ ZOTERO_LIBRARY_TYPE=user
 
 # 中文说明
 
-AdvisorStyle Agent 现在定位为一个**通用学术写作记忆框架**，不是一个聊天机器人。它的核心不是让模型自己变聪明，而是持续维护本地记忆文件，例如：
+AdvisorStyle Agent将论文修改意见整理为可审核的写作规则。你可以在本地核对每条规则的来源、适用范围和可信程度，再决定是否用于后续改稿。程序生成修改提示词，无需模型密钥。
+
+## 试用虚构示例
+
+启动应用，在 **Build Supervisor Profile** 中找到 **Review candidate rules**。默认示例展示一句含有模糊指代的原文和改稿。确认前后各生成一次修改提示词，即可对比规则是否生效。
+
+实际使用时，将`ADVISORSTYLE_MEMORY_DIR`指向仓库外的私人目录。参照[虚构示例](templates/example_review_batch.json)，按批次添加`review_batches/demo_lab/001.json`等文件，将应用中的画像ID与文件内的`profile_id`设为同一个值。按文件名顺序读取时，同一来源ID只采用首次出现的批次。合著文章、导师批改和AI建议应分别记录归属。
+
+常用文件如下。
 
 ```text
 profiles/professor_x_profile.json
@@ -318,25 +348,24 @@ revision_memory/professor_x_revision_memory.json
 templates/workflow_memory_template.json
 ```
 
-公开 GitHub 仓库保持轻量、通用、跨学科。地质、生物、化学、医学、工程等专业知识应通过本地 Codex Skills 或用户提供的上下文叠加，不写死在公开仓库里。
+公开GitHub仓库只包含通用框架和虚构示例。各学科的术语和写作规范可通过本地Codex技能或用户提供的材料补充。
 
 ## 本次更新
 
-- 中英文混合记忆检索；润色时自动调用相关导师规则。
-- 修改对比先预览，只有明确确认的修改及人工审核过的规则才写入正式记忆；历史记录单独标注待核实。
+- 支持中英文混合检索，在准备修改提示词时调用相关规则。
+- 修改前后可先对比预览。用户可以分别确认是否保存改稿和是否采纳具体规则。旧版未确认记录单独标注待核实。
 - 提供审核后的风格规则JSON合并入口，不覆盖此前记录。
-- 私人画像、修改稿、文献输入和密钥均不应提交公开仓库。建议将 `ADVISORSTYLE_MEMORY_DIR` 指向仓库外的私人目录。
-- 更新旧版前，先保存个人修改过的示范画像及其他私人记录；新版示范模板位于 `templates/`，不会自动迁移或删除个人数据。
+- 私人画像、修改稿、文献输入和密钥均不应提交公开仓库。
+- 更新旧版前，先保存个人修改过的示范画像及其他私人记录。新版示范模板位于`templates/`，不会自动迁移或删除个人数据。
 
 ## 中文架构
 
 ```text
-Zotero 文献 / 手动粘贴文本
-  -> 构建导师画像
-  -> 更新 style memory
-  -> 从修改稿中学习 revision memory
-  -> 按保存的 profile 改写论文草稿
-  -> 持续更新长期写作记忆
+粘贴Zotero文献信息或前后稿
+  -> 整理来源与候选规则
+  -> 人工审核后更新导师画像
+  -> 检索已确认的修改经验
+  -> 生成论文修改提示词
 ```
 
 ## 三层记忆
@@ -349,7 +378,7 @@ Zotero 文献 / 手动粘贴文本
 
 ## 跨学科使用方式
 
-这个仓库不应硬编码任何专业逻辑。不同学科通过本地 Codex Skill 叠加：
+本地技能可补充以下学科信息。
 
 - Biology：实验设计、基因/蛋白术语、报告规范
 - Geology：地层、沉积学、地球化学表达规范

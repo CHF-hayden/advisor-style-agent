@@ -20,6 +20,10 @@ Extract reusable revision patterns:
 5. Which changes are domain-specific and should be handled by local Codex Skills?
 
 Rules:
+- Identify the editor only when supported by attribution. Separate supervisor
+  edits, coauthor changes, AI suggestions and unattributed differences.
+- Cite the location of each change. Distinguish a documented reason from
+  an inferred rationale. Record language, genre, section and confidence.
 - Do not invent sources, data, methods, results, or conclusions.
 - Treat revision memory as writing-process guidance, not factual evidence.
 - Keep the public framework discipline-independent.

@@ -11,8 +11,10 @@ from llm.profile_manager import (
     load_profile,
     merge_confirmed_style_rules,
     save_profile,
+    slugify_profile_id,
 )
 from llm.memory_retriever import assemble_revision_context
+from llm.review_batches import load_review_queue
 from llm.revision_memory_manager import learn_from_revision_pair
 from llm.rewrite_engine import build_rewrite_with_profile_result
 from llm.zotero_metadata_ingestor import ingest_zotero_metadata, parse_zotero_metadata
@@ -35,6 +37,38 @@ def profile_selector(label: str) -> str:
     if not profiles:
         return ""
     return st.selectbox(label, profiles)
+
+
+def review_candidates(profile_id: str) -> None:
+    if not profile_id.strip():
+        return
+    clean_id = slugify_profile_id(profile_id)
+    try:
+        queue = load_review_queue(clean_id)
+    except (OSError, ValueError) as exc:
+        st.error(f"Cannot load review batches. {exc}")
+        return
+    if not queue:
+        st.caption(f"No review batches in review_batches/{clean_id}/.")
+        return
+    st.subheader("Review candidate rules")
+    st.caption("Only the selected rule and its scope will become writing guidance after confirmation.")
+    by_id = {item["id"]: item for item in queue}
+    selected = st.selectbox("Candidate ID", list(by_id), key=f"candidate-{clean_id}")
+    item = by_id[selected]
+    st.text(item["guidance"])
+    st.json({key: item[key] for key in ("source", "evidence", "rationale", "confidence", "field")})
+    field, guidance = item["field"], item["guidance"]
+    if guidance in load_profile(clean_id).get(field, []):
+        st.info("This rule is already in the profile.")
+        return
+    if st.button(f"Confirm {selected} for {clean_id}"):
+        approved = merge_confirmed_style_rules(
+            clean_id, json.dumps({field: [guidance]}),
+            source_note=f"{item['source_id']} / {selected}",
+        )
+        save_profile(clean_id, approved)
+        st.success("One reviewed rule saved locally.")
 
 
 st.title("AdvisorStyle Agent")
@@ -139,6 +173,8 @@ with tab_profile:
             show_prompt_block("Profile-updater prompt", result["updater_prompt"])
 
 
+    st.divider()
+    review_candidates(supervisor_id)
     st.divider()
     st.subheader("Apply Reviewed Style Rules")
     st.write(

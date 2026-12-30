@@ -41,16 +41,8 @@ def build_revision_memory_record(
         "reusable_revision_patterns": list(dict.fromkeys(
             rule.strip() for rule in (approved_rules or []) if rule.strip()
         )) if approved else [],
-        "style_preferences": [
-            "Preserve the author's intended meaning while improving academic clarity.",
-            "Use cautious, evidence-aware academic phrasing.",
-            "Make paragraph logic and sentence transitions explicit when the revision supports it.",
-        ],
-        "avoid_patterns": [
-            "Do not invent citations, data, methods, results, or conclusions.",
-            "Do not treat a single revision pair as a universal supervisor preference.",
-            "Do not hardcode discipline-specific rules into the public framework.",
-        ],
+        "style_preferences": [],
+        "avoid_patterns": [],
         "evidence_boundary_notes": [
             "Revision memory is writing guidance, not factual evidence.",
             "Claims needing sources should be flagged for Zotero-backed support.",
@@ -114,12 +106,7 @@ def learn_from_revision_pair(
 
 def _summarize_observed_changes(original: str, revised: str) -> list[str]:
     changes: list[str] = []
-    if len(revised) < len(original):
-        changes.append("Revised text is shorter, suggesting condensation or removal of redundancy.")
-    elif len(revised) > len(original):
-        changes.append("Revised text is longer, suggesting added clarification, transitions, or qualification.")
-    else:
-        changes.append("Revised text has similar length, suggesting local phrasing or structure changes.")
+    changes.append(f"Character count: {len(original)} before, {len(revised)} after.")
 
     original_sentences = _sentence_count(original)
     revised_sentences = _sentence_count(revised)
@@ -137,7 +124,7 @@ def _summarize_observed_changes(original: str, revised: str) -> list[str]:
     )
 
     if _contains_cautious_language(revised) and not _contains_cautious_language(original):
-        changes.append("Revised text adds more cautious academic phrasing.")
+        changes.append("A possible stance marker appeared. Check its meaning in context.")
 
     return changes
 
