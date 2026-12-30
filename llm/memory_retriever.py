@@ -6,10 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from llm.profile_manager import PROFILE_DIR, PROJECT_ROOT, slugify_profile_id
+from llm.profile_manager import PROFILE_DIR, REVISION_MEMORY_DIR, load_profile, slugify_profile_id
 
-
-REVISION_MEMORY_DIR = PROJECT_ROOT / "revision_memory"
 
 
 def retrieve_supervisor_memory(
@@ -23,22 +21,32 @@ def retrieve_supervisor_memory(
     search_text = " ".join([manuscript_text, query]).strip()
     query_terms = _keywords(search_text)
 
-    profile = _load_json(PROFILE_DIR / f"{clean_id}_profile.json", default={})
+    profile = load_profile(clean_id)
     zotero_sources = _load_json(PROFILE_DIR / f"{clean_id}_zotero_sources.json", default=[])
     revision_records = _load_json(REVISION_MEMORY_DIR / f"{clean_id}_revision_memory.json", default=[])
 
+    approved_records = [record for record in revision_records if record.get("approved") is True]
+    legacy_records = [record for record in revision_records if "approved" not in record]
+
     style_preferences = _rank_strings(
-        _collect_profile_style_preferences(profile),
+        _collect_profile_style_preferences(profile)
+        + _collect_revision_strings(approved_records, "style_preferences"),
         query_terms,
         limit=limit,
     )
     reusable_revision_patterns = _rank_strings(
-        _collect_revision_strings(revision_records, "reusable_revision_patterns"),
+        _collect_revision_strings(approved_records, "reusable_revision_patterns"),
+        query_terms,
+        limit=limit,
+    )
+    tentative_patterns = _rank_strings(
+        _collect_revision_strings(legacy_records, "reusable_revision_patterns")
+        + _collect_revision_strings(legacy_records, "learned_revision_patterns"),
         query_terms,
         limit=limit,
     )
     avoid_patterns = _rank_strings(
-        _collect_revision_strings(revision_records, "avoid_patterns")
+        _collect_revision_strings(approved_records, "avoid_patterns")
         + _as_list(profile.get("revision_rules")),
         query_terms,
         limit=limit,
@@ -56,6 +64,7 @@ def retrieve_supervisor_memory(
         "query_terms": sorted(query_terms),
         "relevant_style_preferences": style_preferences,
         "reusable_revision_patterns": reusable_revision_patterns,
+        "tentative_legacy_patterns": tentative_patterns,
         "avoid_patterns": avoid_patterns,
         "relevant_zotero_sources": relevant_zotero_sources,
         "evidence_snippets": evidence_snippets,
@@ -88,6 +97,10 @@ def assemble_revision_context(
         "Revision guidance context",
         retrieval["reusable_revision_patterns"] + retrieval["avoid_patterns"],
     )
+    tentative_context = _format_list(
+        "Unverified legacy notes (review only; do not apply as confirmed rules)",
+        retrieval["tentative_legacy_patterns"],
+    )
     evidence_context = _format_list(
         "Evidence-aware editing notes",
         retrieval["evidence_snippets"]
@@ -97,7 +110,7 @@ def assemble_revision_context(
             "Apply domain knowledge only when provided by local Codex Skills or user context.",
         ],
     )
-    assembled_context = "\n\n".join([style_context, revision_context, evidence_context])
+    assembled_context = "\n\n".join([style_context, revision_context, tentative_context, evidence_context])
     return {"retrieval": retrieval, "assembled_context": assembled_context}
 
 
@@ -108,7 +121,13 @@ def _load_json(path: Path, default: Any) -> Any:
 
 
 def _keywords(text: str) -> set[str]:
-    tokens = re.findall(r"[A-Za-z][A-Za-z0-9_-]{2,}", text.lower())
+    lowered = text.casefold()
+    tokens = re.findall(r"[A-Za-z][A-Za-z0-9_-]{2,}", lowered)
+    # Overlapping Chinese character pairs avoid dependence on a tokenizer/API.
+    for segment in re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+", lowered):
+        tokens.extend(segment[i:i + 2] for i in range(len(segment) - 1))
+        if len(segment) == 1:
+            tokens.append(segment)
     stopwords = {
         "the",
         "and",
@@ -165,6 +184,7 @@ def _collect_revision_strings(records: list[dict[str, Any]], key: str) -> list[s
 
 
 def _rank_strings(values: list[str], query_terms: set[str], limit: int) -> list[str]:
+    values = list(dict.fromkeys(values))
     scored = []
     for index, value in enumerate(values):
         score = _text_score(value, query_terms)

@@ -23,6 +23,12 @@ Create a structured supervisor profile with:
 
 Rules:
 - Separate observed evidence from inference.
+- Identify the contribution behind each example. Distinguish sole authorship,
+  shared authorship, attributed edits, AI suggestions and unknown authorship.
+- For each candidate, record a source identifier, location, observation,
+  possible rationale, confidence and scope (language, genre and section).
+- A published passage cannot establish who edited it or why. Keep uncertain
+  observations pending for human review.
 - Do not invent literature, page numbers, data, methods, results, or conclusions.
 - If the input is too short, keep the profile tentative.
 - Make the output suitable for saving as JSON.

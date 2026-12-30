@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from llm.profile_manager import CONFIRMED_STYLE_FIELDS
 from llm.prompt_loader import load_prompt_template, render_template
 
 
@@ -34,13 +35,18 @@ def build_rewrite_with_profile_result(
     draft: str,
     supervisor_profile: dict[str, Any],
     rewrite_goal: str = "Improve clarity and academic tone",
+    revision_context: str = "",
 ) -> dict:
     """Create a profile-aware rewrite prompt without calling an external LLM."""
     template = load_prompt_template("draft_rewriter_with_profile.md")
+    # Source notes, review history and personal identifiers stay in the local profile.
+    guidance = {key: value for key, value in supervisor_profile.items()
+                if key in CONFIRMED_STYLE_FIELDS or key == "discipline"}
     prompt = render_template(
         template,
         draft=draft,
-        supervisor_profile=json.dumps(supervisor_profile, indent=2, ensure_ascii=False),
+        supervisor_profile=json.dumps(guidance, indent=2, ensure_ascii=False),
+        revision_context=revision_context or "No additional retrieved memory supplied.",
         rewrite_goal=rewrite_goal,
     )
 

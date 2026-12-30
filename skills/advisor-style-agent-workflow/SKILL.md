@@ -38,7 +38,7 @@ in external local Codex Skills, not in the public repository.
    revision is useful or supervisor-approved.
 8. Avoid unsupported generalization from a single paper, metadata record, or
    revision pair.
-9. Validate by importing the relevant helper functions with `python -B`.
+9. Validate using `python -B -m unittest discover -s tests -v` and synthetic inputs.
 10. If publishing changes, create a clear branch, commit only intended files, and
    push to GitHub.
 
@@ -117,6 +117,11 @@ Separation of responsibilities:
   unpublished working conventions, SCI writing experience, and field-specific
   revision preferences.
 
+Working profiles and revision memories are ignored by Git. For stronger
+isolation, set `ADVISORSTYLE_MEMORY_DIR` to a folder outside the checkout.
+The bundled example is under `templates/`; do not modify the template to store
+private information. Never force-add ignored private files or credentials.
+
 Do not move private rules from local Skills into this public repository. When a
 task needs private knowledge, explicitly say that it should be supplied by the
 user or loaded from a local Codex Skill.
@@ -175,6 +180,10 @@ When asked to revise a manuscript:
 3. Apply private local Skill context only if the user provides or enables it.
 4. Revise the text without inventing evidence.
 5. Ask whether the before/after pair should be saved as revision memory.
+6. Store only explicitly approved pairs and user-reviewed reusable rules.
+   Older records without approval metadata are review-only, not stable rules.
+7. Apply confirmed style-rule JSON through the merge workflow without
+   overwriting previously saved observations.
 
 Do not automatically learn from every generated revision. Only confirmed
 supervisor edits or user-approved revisions should update long-term memory.

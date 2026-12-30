@@ -9,9 +9,12 @@ from llm.profile_manager import (
     default_profile_path,
     list_profiles,
     load_profile,
+    merge_confirmed_style_rules,
     save_profile,
+    slugify_profile_id,
 )
 from llm.memory_retriever import assemble_revision_context
+from llm.review_batches import load_review_queue
 from llm.revision_memory_manager import learn_from_revision_pair
 from llm.rewrite_engine import build_rewrite_with_profile_result
 from llm.zotero_metadata_ingestor import ingest_zotero_metadata, parse_zotero_metadata
@@ -34,6 +37,38 @@ def profile_selector(label: str) -> str:
     if not profiles:
         return ""
     return st.selectbox(label, profiles)
+
+
+def review_candidates(profile_id: str) -> None:
+    if not profile_id.strip():
+        return
+    clean_id = slugify_profile_id(profile_id)
+    try:
+        queue = load_review_queue(clean_id)
+    except (OSError, ValueError) as exc:
+        st.error(f"Cannot load review batches. {exc}")
+        return
+    if not queue:
+        st.caption(f"No review batches in review_batches/{clean_id}/.")
+        return
+    st.subheader("Review candidate rules")
+    st.caption("Only the selected rule and its scope will become writing guidance after confirmation.")
+    by_id = {item["id"]: item for item in queue}
+    selected = st.selectbox("Candidate ID", list(by_id), key=f"candidate-{clean_id}")
+    item = by_id[selected]
+    st.text(item["guidance"])
+    st.json({key: item[key] for key in ("source", "evidence", "rationale", "confidence", "field")})
+    field, guidance = item["field"], item["guidance"]
+    if guidance in load_profile(clean_id).get(field, []):
+        st.info("This rule is already in the profile.")
+        return
+    if st.button(f"Confirm {selected} for {clean_id}"):
+        approved = merge_confirmed_style_rules(
+            clean_id, json.dumps({field: [guidance]}),
+            source_note=f"{item['source_id']} / {selected}",
+        )
+        save_profile(clean_id, approved)
+        st.success("One reviewed rule saved locally.")
 
 
 st.title("AdvisorStyle Agent")
@@ -101,7 +136,7 @@ with tab_profile:
                 "Mixed literature context",
             ],
         )
-        save_json = st.checkbox("Save updated local profile", value=True)
+        save_json = st.checkbox("Save source metadata and profile skeleton locally", value=False)
 
     literature_input = st.text_area(
         "Supervisor literature input",
@@ -138,11 +173,40 @@ with tab_profile:
             show_prompt_block("Profile-updater prompt", result["updater_prompt"])
 
 
+    st.divider()
+    review_candidates(supervisor_id)
+    st.divider()
+    st.subheader("Apply Reviewed Style Rules")
+    st.write(
+        "The profile-builder generates a prompt, not an automatic style analysis. "
+        "Review the resulting style observations, then paste only the rules you "
+        "have confirmed. Existing memory will be preserved."
+    )
+    reviewed_rules = st.text_area(
+        "Reviewed style-rule JSON",
+        height=160,
+        placeholder='{"writing_style_features": ["Use clear topic sentences."]}',
+    )
+    style_source = st.text_input("Source note for reviewed rules (optional)")
+    confirm_rules = st.checkbox("I confirm these style observations", value=False)
+    if st.button("Merge Confirmed Style Rules"):
+        if not confirm_rules or not supervisor_id.strip() or not reviewed_rules.strip():
+            st.warning("Provide a profile ID and valid reviewed rules, and confirm them.")
+        else:
+            try:
+                merged = merge_confirmed_style_rules(supervisor_id, reviewed_rules, style_source)
+                save_profile(supervisor_id, merged)
+                st.success("Confirmed rules merged into local memory.")
+                st.json(merged)
+            except (ValueError, TypeError) as exc:
+                st.error(str(exc))
+
+
 with tab_revision:
     st.subheader("Learn from Revision Pair")
     st.write(
-        "Paste an original paragraph and the revised version. The app creates "
-        "a structured revision memory record and appends it to `revision_memory/`."
+        "Paste an original paragraph and the revised version. The app previews a structured revision memory record. "
+        "Only explicitly approved revisions are saved to `revision_memory/`."
     )
 
     profile_id = profile_selector("Supervisor ID for revision memory")
@@ -152,6 +216,16 @@ with tab_revision:
         "Optional feedback notes",
         height=120,
         placeholder="Paste reviewer, supervisor, or Codex revision notes here...",
+    )
+
+    approved = st.checkbox(
+        "I confirm this revision is useful or supervisor-approved; save it locally",
+        value=False,
+    )
+    approved_rule_text = st.text_area(
+        "Confirmed reusable style rules (optional; one per line)",
+        placeholder="Only enter rules you have actually confirmed.",
+        height=100,
     )
 
     if st.button("Learn from Revision Pair", type="primary"):
@@ -165,9 +239,14 @@ with tab_revision:
                 revised_text=revised_draft,
                 supervisor_id=profile_id,
                 notes=feedback_notes,
-                save=True,
+                save=approved,
+                approved=approved,
+                approved_rules=approved_rule_text.splitlines(),
             )
-            st.success(f"Revision memory saved to `{result['path']}`.")
+            if approved:
+                st.success(f"Revision memory saved to `{result['path']}`.")
+            else:
+                st.info("Preview only. Nothing saved; confirm the revision to store it.")
             st.markdown("#### Structured revision memory")
             st.json(result["record"])
             show_prompt_block("LLM prompt for deeper revision-pattern extraction", result["prompt"])
@@ -241,12 +320,19 @@ with tab_rewrite:
             st.warning("Please paste a draft first.")
         else:
             profile = load_profile(selected_profile)
+            memory = assemble_revision_context(
+                supervisor_id=selected_profile,
+                manuscript_text=draft,
+                query=rewrite_goal,
+            )
             result = build_rewrite_with_profile_result(
                 draft=draft,
                 supervisor_profile=profile,
                 rewrite_goal=rewrite_goal,
+                revision_context=memory["assembled_context"],
             )
-            st.success("Profile-aware rewrite prompt generated.")
+            st.success("Profile-aware rewrite prompt generated using retrieved memory.")
+            show_prompt_block("Retrieved writing guidance", memory["assembled_context"])
             st.markdown("#### Revision plan")
             for item in result["revision_plan"]:
                 st.write(f"- {item}")
